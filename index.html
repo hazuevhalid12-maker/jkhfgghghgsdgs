@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>3D Куб-Раннер</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #111; font-family: sans-serif; }
+        #score {
+            position: absolute; top: 20px; left: 20px;
+            color: #fff; font-size: 28px; font-weight: bold; z-index: 10;
+        }
+        #controls {
+            position: absolute; bottom: 20px; width: 100%; text-align: center;
+            color: #aaa; font-size: 16px; pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="score">Счёт: 0</div>
+    <div id="controls">Управление: Стрелки Влево / Вправо или A / D (на телефоне — тап по краям экрана)</div>
+
+    <script src="https://cloudflare.com"></script>
+    <script>
+        // Сцена, камера и рендер
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x111111, 0.03);
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // Освещение
+        const light = new THREE.DirectionalLight(0xffffff, 1);
+        light.position.set(5, 10, 7);
+        scene.add(light);
+        scene.add(new THREE.AmbientLight(0x404040));
+
+        // Дорога (сетка)
+        const grid = new THREE.GridHelper(200, 100, 0x00ffcc, 0x222222);
+        grid.position.y = -0.5;
+        scene.add(grid);
+
+        // Игрок (неоновый куб)
+        const playerGeo = new THREE.BoxGeometry(1, 1, 1);
+        const playerMat = new THREE.MeshStandardMaterial({ color: 0x00ffcc });
+        const player = new THREE.Mesh(playerGeo, playerMat);
+        scene.add(player);
+
+        camera.position.set(0, 3, 6);
+        camera.lookAt(0, 0, -2);
+
+        // Переменные игры
+        let score = 0;
+        let speed = 0.3;
+        let targetX = 0;
+        const obstacles = [];
+        const scoreEl = document.getElementById('score');
+
+        // Создание препятствий
+        function spawnObstacle() {
+            const geo = new THREE.BoxGeometry(1.2, 1.2, 1.2);
+            const mat = new THREE.MeshStandardMaterial({ color: 0xff0055 });
+            const obs = new THREE.Mesh(geo, mat);
+            const lanes = [-3, -1.5, 0, 1.5, 3];
+            obs.position.x = lanes[Math.floor(Math.random() * lanes.length)];
+            obs.position.z = -50;
+            scene.add(obs);
+            obstacles.push(obs);
+        }
+
+        // Управление с клавиатуры
+        window.addEventListener('keydown', (e) => {
+            if ((e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') && targetX > -3) targetX -= 1.5;
+            if ((e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') && targetX < 3) targetX += 1.5;
+        });
+
+        // Управление с экрана телефона
+        window.addEventListener('touchstart', (e) => {
+            const touchX = e.touches[0].clientX;
+            if (touchX < window.innerWidth / 2 && targetX > -3) targetX -= 1.5;
+            if (touchX >= window.innerWidth / 2 && targetX < 3) targetX += 1.5;
+        });
+
+        // Адаптация под размер окна
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Игровой цикл
+        let frame = 0;
+        function animate() {
+            requestAnimationFrame(animate);
+            frame++;
+
+            // Плавное движение игрока и сетки
+            player.position.x += (targetX - player.position.x) * 0.2;
+            grid.position.z += speed;
+            if (grid.position.z > 2) grid.position.z = 0;
+
+            // Спавн врагов
+            if (frame % Math.max(15, Math.floor(40 - speed * 20)) === 0) {
+                spawnObstacle();
+            }
+
+            // Движение препятствий и проверка столкновений
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                const obs = obstacles[i];
+                obs.position.z += speed;
+
+                // Столкновение
+                if (Math.abs(obs.position.z - player.position.z) < 0.9 &&
+                    Math.abs(obs.position.x - player.position.x) < 0.9) {
+                    alert('Игра окончена! Ваш счёт: ' + score);
+                    score = 0;
+                    speed = 0.3;
+                    targetX = 0;
+                    obstacles.forEach(o => scene.remove(o));
+                    obstacles.length = 0;
+                    break;
+                }
+
+                // Прохождение мимо
+                if (obs.position.z > 8) {
+                    scene.remove(obs);
+                    obstacles.splice(i, 1);
+                    score++;
+                    speed += 0.005;
+                    scoreEl.innerText = 'Счёт: ' + score;
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        animate();
+    </script>
+</body>
+</html>
